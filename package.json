@@ -1,0 +1,13 @@
+{
+  "name": "chirp-by-hand",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Fit the GW150914 chirp mass by hand from real LIGO strain data",
+  "license": "MIT",
+  "scripts": {
+    "verify": "bash scripts/verify.sh",
+    "browser-check": "node scripts/browser_check.mjs"
+  },
+  "engines": { "node": ">=20.11" }
+}

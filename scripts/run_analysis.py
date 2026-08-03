@@ -18,6 +18,7 @@ Sections it produces, in the order they are computed:
 """
 
 import json
+import math
 import pathlib
 import sys
 import time
@@ -56,6 +57,25 @@ def jsonable(x):
         return x.tolist()
     if isinstance(x, (np.floating, np.integer)):
         return x.item()
+    return x
+
+
+def finite_only(x):
+    """Replace every non-finite float with None, recursively.
+
+    NaN and infinity have no JSON representation. Leaving them to `json.dumps` produces output
+    that only Python can read back.
+    """
+    if isinstance(x, dict):
+        return {k: finite_only(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [finite_only(v) for v in x]
+    if isinstance(x, np.ndarray):
+        return finite_only(x.tolist())
+    if isinstance(x, (np.floating, np.integer)):
+        x = x.item()
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
     return x
 
 
@@ -361,31 +381,84 @@ def main():
             grid2d[a, b] = prepH["filterer"].peak(onmH, mcv, e, P.FLOW, fh_best,
                                                   P.PN_ORDER)[0]
     peak = float(grid2d.max())
-    # Delta(rho^2) = 1 is the one sigma contour of a Gaussian likelihood in these
-    # parameters. Stated here rather than chosen after seeing the shape.
-    inside = grid2d**2 >= peak**2 - 1.0
-    ii, jj = np.nonzero(inside)
-    mc_in, eta_in = map_mc[jj], map_eta[ii]
-    m1_in, m2_in = masses_from_mc_eta(mc_in, eta_in)
+
+    def region(inside, label, description):
+        ii, jj = np.nonzero(inside)
+        mc_in, eta_in = map_mc[jj], map_eta[ii]
+        m1_in, m2_in = masses_from_mc_eta(mc_in, eta_in)
+        mc_w = float((mc_in.max() - mc_in.min()) / np.median(mc_in))
+        m1_w = float((m1_in.max() - m1_in.min()) / np.median(m1_in))
+        return {
+            "label": label, "description": description,
+            "n_cells": int(inside.sum()),
+            "mc_range": [float(mc_in.min()), float(mc_in.max())],
+            "eta_range": [float(eta_in.min()), float(eta_in.max())],
+            "m1_range": [float(m1_in.min()), float(m1_in.max())],
+            "m2_range": [float(m2_in.min()), float(m2_in.max())],
+            "mc_fractional_width": mc_w,
+            "m1_fractional_width": m1_w,
+            "m1_is_this_many_times_less_determined": m1_w / mc_w if mc_w else float("inf"),
+            "eta_hits_grid_edge": bool(eta_in.max() >= map_eta[-1] - 1e-9
+                                       or eta_in.min() <= map_eta[0] + 1e-9),
+        }
+
     results["degeneracy_map"] = {
         "fhigh_hz": fh_best, "detector": "H1",
         "mc": map_mc.tolist(), "eta": map_eta.tolist(),
         "snr": grid2d.round(4).tolist(), "peak_snr": peak,
-        "contour": "Delta(rho^2) = 1, the one sigma region of a Gaussian likelihood",
-        "mc_range": [float(mc_in.min()), float(mc_in.max())],
-        "eta_range": [float(eta_in.min()), float(eta_in.max())],
-        "m1_range": [float(m1_in.min()), float(m1_in.max())],
-        "m2_range": [float(m2_in.min()), float(m2_in.max())],
-        "mc_fractional_width": float((mc_in.max() - mc_in.min()) / np.median(mc_in)),
-        "m1_fractional_width": float((m1_in.max() - m1_in.min()) / np.median(m1_in)),
+        "formal": region(grid2d**2 >= peak**2 - 1.0, "delta(rho^2) = 1",
+                         "the one sigma region of a Gaussian likelihood, which assumes "
+                         "the template family contains the true signal"),
+        "generous": region(grid2d >= peak - 0.5, "rho within 0.5 of the peak",
+                           "a wider band that does not assume the model is exact. A 2PN "
+                           "inspiral is not the true waveform, so the formal contour is "
+                           "tighter than the model deserves."),
     }
+
+    # ------------------------------------------------ what whitening actually bought
+    # Chop the record into quarter-second windows and rank them by peak amplitude. Before
+    # whitening the window containing GW150914 is unremarkable. After whitening it is
+    # first. This is the "raw strain shows nothing" claim as a number rather than a
+    # picture, and it is the same measurement the unit suite asserts.
+    results["visibility"] = {}
+    for det in ("H1", "L1"):
+        strain_d, times_d, prep_d = preps[det]
+        width = int(0.25 * FS)
+        edge = int(2 * FS)
+
+        def ranked(series, width=width, edge=edge, times_d=times_d):
+            s = series[edge:-edge]
+            n_win = len(s) // width
+            peaks = np.array([np.abs(s[i * width:(i + 1) * width]).max()
+                              for i in range(n_win)])
+            ev = int((EVENT_T - times_d[edge]) // 0.25)
+            rank = int(np.argsort(peaks)[::-1].tolist().index(ev)) + 1
+            return rank, n_win, float(peaks[ev] / np.max(np.delete(peaks, ev)))
+
+        raw_rank, n_win, raw_margin = ranked(strain_d)
+        wh_rank, _, wh_margin = ranked(prep_d["whitened_band"])
+        results["visibility"][det] = {
+            "window_s": 0.25, "n_windows": n_win,
+            "raw_rank": raw_rank, "raw_margin": raw_margin,
+            "whitened_rank": wh_rank, "whitened_margin": wh_margin,
+        }
 
     # --------------------------------------------------------------------- page data
     results["page"] = build_page_data(preps, results)
 
     results["runtime_s"] = round(time.time() - t0, 1)
     OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(json.dumps(results, indent=1, default=jsonable) + "\n")
+    # allow_nan=False, and finite-ise first.
+    #
+    # Python's json emits a bare `NaN` token by default, which is NOT valid JSON. Every standard
+    # parser rejects it: browsers, jq, Go, Rust. One NaN reached this file from a threshold scan
+    # where no fit exists, and the page built from it threw on load in a real browser while every
+    # Python-side check passed, because Python reads its own non-standard output back happily.
+    #
+    # `null` is the honest representation of "there is no number here". allow_nan=False then makes
+    # it impossible for another one to slip in silently: serialisation raises instead.
+    OUT.write_text(json.dumps(finite_only(results), indent=1, default=jsonable,
+                              allow_nan=False) + "\n")
     print(f"wrote {OUT.relative_to(ROOT)}  ({OUT.stat().st_size} bytes, "
           f"{results['runtime_s']} s)")
     m = results["measurement"]
@@ -471,7 +544,20 @@ def build_page_data(preps, results):
             "fs": fs_live, "t0": seg_lo, "n": int(n_live), "df": df_live,
             "k0": k0, "k1": k1,
             "data_b64": b64f32(live),
-            "psd_b64": b64f32(live_psd),
+            # The PSD is NORMALISED before it is packed, and the reason is float32.
+            #
+            # These strain PSD values are around 1e-44. float32's smallest subnormal is about
+            # 1.4e-45 and its smallest normal is 1.18e-38, so packing them raw sends part of the
+            # array to exactly zero. The page then computes amp / sqrt(0) = Infinity, and
+            # Infinity * cos(psi) where the cosine is near zero gives NaN, so every SNR the page
+            # reported came back NaN and the peak search returned its -1 sentinel.
+            #
+            # Nothing is lost by dividing it out. The SNR is invariant under a constant rescale
+            # of the PSD: scaling psd by S divides both the template spectrum and its norm by
+            # sqrt(S), and the SNR is their ratio. The one place the absolute scale could matter,
+            # the plotted template, is separately rescaled to the data's peak.
+            "psd_b64": b64f32(np.asarray(live_psd) / float(np.median(live_psd))),
+            "psd_normalised_by": float(np.median(live_psd)),
             "band": [35.0, 300.0], "roll": 4.0, "pn_order": P.PN_ORDER,
             "search_window_s": [16.30 - seg_lo, 16.55 - seg_lo],
             "event_offset_s": 16.4 - seg_lo,
