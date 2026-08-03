@@ -1,0 +1,47 @@
+{
+  "event": "GW150914",
+  "source": "GWOSC (Gravitational Wave Open Science Center), https://gwosc.org",
+  "release": "https://gwosc.org/events/GW150914/",
+  "licence": "CC0 1.0, https://gwosc.org/license/",
+  "citation": "LIGO Scientific Collaboration and Virgo Collaboration, GWOSC strain data release for GW150914",
+  "gps_start": 1126259446,
+  "duration_s": 32,
+  "sample_rate_hz": 4096,
+  "processing": "none; the text file's samples are stored verbatim as float32",
+  "files": {
+    "H1": {
+      "url": "https://gwosc.org/s/events/GW150914/H-H1_LOSC_4_V2-1126259446-32.txt.gz",
+      "source_filename": "H-H1_LOSC_4_V2-1126259446-32.txt.gz",
+      "source_sha256": "f8357860261bb39859e8c92308e065ff984ccb23cc3a81f73e4b2671f1737df2",
+      "source_bytes": 1285956,
+      "header": [
+        "Gravitational wave strain for GW150914 for H1 (see http://losc.ligo.org)",
+        "This file has 4096 samples per second",
+        "starting GPS 1126259446 duration 32"
+      ],
+      "npy": "H1_GW150914_32s_4096Hz.npy",
+      "npy_sha256": "0f903c4f70d5a181713c63893077e57ea71d618f378b04c28066cd240e0e3262",
+      "samples": 131072,
+      "sample_rate_hz": 4096,
+      "gps_start": 1126259446,
+      "float32_max_relative_error": 3.354015293397692e-08
+    },
+    "L1": {
+      "url": "https://gwosc.org/s/events/GW150914/L-L1_LOSC_4_V2-1126259446-32.txt.gz",
+      "source_filename": "L-L1_LOSC_4_V2-1126259446-32.txt.gz",
+      "source_sha256": "3da578c84a05393c2bd1d130c0e680b4c0f86dc9777588ac7c898ed317f8ec9b",
+      "source_bytes": 1219487,
+      "header": [
+        "Gravitational wave strain for GW150914 for L1 (see http://losc.ligo.org)",
+        "This file has 4096 samples per second",
+        "starting GPS 1126259446 duration 32"
+      ],
+      "npy": "L1_GW150914_32s_4096Hz.npy",
+      "npy_sha256": "bc6d556dbeb8048b8815dfee6ab88812687e5c39ce42f69430e46c0f7f0dbad5",
+      "samples": 131072,
+      "sample_rate_hz": 4096,
+      "gps_start": 1126259446,
+      "float32_max_relative_error": 5.519262010660299e-08
+    }
+  }
+}
