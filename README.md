@@ -76,8 +76,8 @@ Injections of known chirp masses into event-free strain recover 22.0 → 22.0, 3
 
 ## Where the error bar comes from
 
-- **Statistical, 0.5 M☉** — the width of the peak in the fine chirp-mass scan.
-- **Systematic, 2.63 M☉** — the spread across upper cutoff frequencies from 100 to 300 Hz. The
+- **Statistical, 0.5 M☉**, the width of the peak in the fine chirp-mass scan.
+- **Systematic, 2.63 M☉**, the spread across upper cutoff frequencies from 100 to 300 Hz. The
   recovered mass moves from 33.5 down to 28.0 as the cutoff rises, because chirp mass and mass
   ratio are degenerate and the cutoff decides how much of the merger is included.
 
@@ -104,10 +104,10 @@ walking its import graph with `ast`.
 
 Sabotages come in two classes, and the distinction is load-bearing:
 
-- **`attack`** — the sabotage must be proved to have applied, *and* proved to have changed the
+- **`attack`**: the sabotage must be proved to have applied, *and* proved to have changed the
   measurement, before anyone asks whether the checks noticed. An attack that quietly changes
   nothing passes every check and teaches you to weaken a check that was fine.
-- **`attack_guard`** — for defensive code that rejects input this data does not contain, such as
+- **`attack_guard`**: for defensive code that rejects input this data does not contain, such as
   a falling frequency track. Removing such a guard cannot move the measurement, so the
   requirement is replaced rather than relaxed, and the replacement is stricter in one direction:
   the measurement must be **unchanged**, proving the guard really is dormant, and the unit suite
