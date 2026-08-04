@@ -7,7 +7,7 @@ The answer is **29.32 ± 2.67 solar masses** in the detector frame. The publishe
 **31.2**. The difference is 0.7σ, inside the **3.0** solar mass tolerance the analysis committed
 to before it ran.
 
-Catalog task `EDU-036`. Part of [thousand](../../README.md).
+Catalog task `EDU-036`. Part of [722 things to build](https://github.com/JesseRWeigel/722-things-to-build).
 
 ## The point
 
