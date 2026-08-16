@@ -3,6 +3,8 @@
 Measure the chirp mass of GW150914 from the real LIGO strain data, starting from a text file
 published by GWOSC and ending at a number with an error bar.
 
+**[Fit the GW150914 chirp by hand →](https://jesserweigel.github.io/chirp-by-hand/)**
+
 The answer is **29.32 ± 2.67 solar masses** in the detector frame. The published value is
 **31.2**. The difference is 0.7σ, inside the **3.0** solar mass tolerance the analysis committed
 to before it ran.
