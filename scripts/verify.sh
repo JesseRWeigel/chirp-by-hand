@@ -72,7 +72,11 @@ def walk(a, b, path=""):
     bad = []
     if isinstance(a, dict) and isinstance(b, dict):
         for k in set(a) | set(b):
-            if k in ("runtime_s",):
+            # NOTHING IS SKIPPED ANY MORE. This used to skip `runtime_s`, which the analysis
+            # wrote into the results and which differs on every run. The timing is now printed
+            # rather than stored, so the whole file has to reproduce byte for byte and this
+            # comparison has no exceptions in it.
+            if False:
                 continue
             if k not in a or k not in b:
                 bad.append(f"{path}.{k} appeared or vanished")

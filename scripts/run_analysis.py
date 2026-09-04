@@ -446,7 +446,14 @@ def main():
     # --------------------------------------------------------------------- page data
     results["page"] = build_page_data(preps, results)
 
-    results["runtime_s"] = round(time.time() - t0, 1)
+    # THE RUNTIME IS PRINTED AND NOT STORED. It was in this file, and it is the one number in it
+    # that is a fact about the machine rather than about the physics: 209 seconds here, 243 there,
+    # different again on the next run. Storing it meant `results.json` came back modified after
+    # every analysis, so the repository was dirty after every verify and `git status` stopped being
+    # a useful signal about whether anything had actually changed. The reproducibility check in
+    # `scripts/verify.sh` had a special case to skip it, which is the shape of a problem being
+    # worked around rather than fixed.
+    runtime_s = round(time.time() - t0, 1)
     OUT.parent.mkdir(exist_ok=True)
     # allow_nan=False, and finite-ise first.
     #
@@ -459,8 +466,7 @@ def main():
     # it impossible for another one to slip in silently: serialisation raises instead.
     OUT.write_text(json.dumps(finite_only(results), indent=1, default=jsonable,
                               allow_nan=False) + "\n")
-    print(f"wrote {OUT.relative_to(ROOT)}  ({OUT.stat().st_size} bytes, "
-          f"{results['runtime_s']} s)")
+    print(f"wrote {OUT.relative_to(ROOT)}  ({OUT.stat().st_size} bytes, {runtime_s} s)")
     m = results["measurement"]
     print(f"  chirp mass (detector frame) = {m['mc_detector_msun']:.2f} "
           f"+/- {m['total_err_msun']:.2f} Msun   published {m['published_detector_msun']}")
