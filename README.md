@@ -166,3 +166,5 @@ Strain from the [Gravitational Wave Open Science Center](https://gwosc.org), CC0
 Published comparison values are from Abbott et al. 2019, GWTC-1, Phys. Rev. X 9, 031040, Table I.
 
 MIT.
+
+A separate [short two-detector check on GW250207_115645](docs/gw250207-check.md) uses official local HDF5 inputs without changing the GW150914 analysis.
