@@ -64,56 +64,7 @@ echo "2. the analysis reproduces its committed results from the committed strain
 cp results/results.json "$TMP/results.before.json"
 if $PY scripts/run_analysis.py >"$TMP/run.log" 2>&1; then
   sed 's/^/        /' "$TMP/run.log"
-  if $PY - "$TMP/results.before.json" results/results.json <<'PY' >"$TMP/repro.log" 2>&1; then
-import json, sys
-
-
-def walk(a, b, path=""):
-    bad = []
-    if isinstance(a, dict) and isinstance(b, dict):
-        for k in set(a) | set(b):
-            # NOTHING IS SKIPPED ANY MORE. This used to skip `runtime_s`, which the analysis
-            # wrote into the results and which differs on every run. The timing is now printed
-            # rather than stored, so the whole file has to reproduce byte for byte and this
-            # comparison has no exceptions in it.
-            if False:
-                continue
-            if k not in a or k not in b:
-                bad.append(f"{path}.{k} appeared or vanished")
-            else:
-                bad += walk(a[k], b[k], f"{path}.{k}")
-    elif isinstance(a, list) and isinstance(b, list):
-        if len(a) != len(b):
-            bad.append(f"{path} changed length {len(a)} -> {len(b)}")
-        else:
-            for i, (x, y) in enumerate(zip(a, b)):
-                bad += walk(x, y, f"{path}[{i}]")
-    elif isinstance(a, float) or isinstance(b, float):
-        try:
-            fa, fb = float(a), float(b)
-        except (TypeError, ValueError):
-            if a != b:
-                bad.append(f"{path}: {a!r} -> {b!r}")
-            return bad
-        if fa != fa and fb != fb:
-            return bad
-        if abs(fa - fb) > 1e-9 * max(1.0, abs(fa)):
-            bad.append(f"{path}: {fa!r} -> {fb!r}")
-    elif a != b:
-        bad.append(f"{path}: {a!r} -> {b!r}")
-    return bad
-
-
-old = json.load(open(sys.argv[1]))
-new = json.load(open(sys.argv[2]))
-diffs = walk(old, new)
-if diffs:
-    print(f"{len(diffs)} value(s) changed on re-run, for example:")
-    for d in diffs[:6]:
-        print("   " + d)
-    sys.exit(1)
-print("every value in results.json is bit-stable across a fresh run")
-PY
+  if $PY scripts/compare_results.py "$TMP/results.before.json" results/results.json >"$TMP/repro.log" 2>&1; then
     sed 's/^/        /' "$TMP/repro.log"; ok "the analysis is deterministic and reproduces its own results"
   else
     bad "re-running the analysis changed its results"
