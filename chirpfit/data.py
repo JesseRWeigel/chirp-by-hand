@@ -1,5 +1,7 @@
 """Loading the committed strain arrays and their provenance."""
 
+import hashlib
+import io
 import json
 import pathlib
 
@@ -23,7 +25,11 @@ def load(detector):
     """
     prov = provenance()
     meta = prov["files"][detector]
-    x = np.load(DATA / meta["npy"]).astype(np.float64)
+    payload = (DATA / meta["npy"]).read_bytes()
+    if hashlib.sha256(payload).hexdigest() != meta["npy_sha256"]:
+        raise ValueError(f"{detector} strain SHA-256 mismatch: {meta['npy']}")
+    # Decode the same bytes we hashed; reopening the path could read a different file.
+    x = np.load(io.BytesIO(payload), allow_pickle=False).astype(np.float64)
     if len(x) != meta["samples"]:
         raise ValueError(f"{detector}: expected {meta['samples']} samples, found {len(x)}")
     fs = float(meta["sample_rate_hz"])
