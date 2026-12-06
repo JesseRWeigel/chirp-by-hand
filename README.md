@@ -100,7 +100,7 @@ filter are all in `chirpfit/`, which is the point of the exercise.
 
 ## Verification
 
-**40** tests, including the analysis unit tests and reproduction-report guards, plus an independent re-derivation in
+**42** tests, including the analysis unit tests and reproduction-report guards, plus an independent re-derivation in
 `scripts/check_independent.py` that shares no code with `chirpfit/` and is checked for that by
 walking its import graph with `ast`.
 
@@ -161,7 +161,8 @@ VERIFY OK
 
 Strain from the [Gravitational Wave Open Science Center](https://gwosc.org), CC0 1.0. The two
 `.npy` arrays in `data/` are committed with their source URLs and SHA-256 in
-`data/PROVENANCE.json`, and `verify.sh` re-checks those hashes.
+`data/PROVENANCE.json`. The analysis checks the exact bytes it loads against those hashes,
+and `verify.sh` independently re-checks them.
 
 Published comparison values are from Abbott et al. 2019, GWTC-1, Phys. Rev. X 9, 031040, Table I.
 
