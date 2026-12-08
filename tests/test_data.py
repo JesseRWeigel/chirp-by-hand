@@ -1,5 +1,6 @@
 """The analysis verifies the exact strain bytes it consumes."""
 import hashlib
+import io
 import json
 from pathlib import Path
 import shutil
@@ -7,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -62,3 +63,50 @@ class TestDataProvenance(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("H1 strain SHA-256 mismatch", result.stderr)
             self.assertEqual(result.stdout, "")
+
+
+class TestKnownEventHdfProvenance(unittest.TestCase):
+    def setUp(self):
+        # Keep h5py optional in the standard, no-download verification suite.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "known_event_check", ROOT / "scripts/check_gw250207.py"
+        )
+        self.check = importlib.util.module_from_spec(spec)
+        self.h5py = Mock()
+        with patch.dict(sys.modules, {"h5py": self.h5py}):
+            spec.loader.exec_module(self.check)
+
+    def test_hdf_decoder_consumes_the_same_bytes_used_for_the_reported_digest(self):
+        original, replacement = b"sourceA", b"sourceB"
+        expected = hashlib.sha256(original).hexdigest()
+        # Model a path replaced as soon as its verified descriptor is closed.
+        path = Mock()
+        path.stat.return_value.st_size = len(original)
+        path.open.side_effect = (io.BytesIO(original), io.BytesIO(replacement))
+        observed = []
+        class DecoderReached(Exception):
+            pass
+
+        def decode(source, mode):
+            self.assertEqual(mode, "r")
+            observed.append(source.read() if isinstance(source, io.BytesIO) else source.open("rb").read())
+            raise DecoderReached
+
+        self.h5py.File.side_effect = decode
+        with patch.object(self.check, "LEDGER", {"H1": ("H-H1", len(original), expected)}):
+            with self.assertRaises(DecoderReached):
+                self.check.verified_slice(path, "H1")
+        self.assertEqual(observed, [original])
+        self.assertEqual(path.open.call_count, 1)
+
+    def test_same_size_corrupt_hdf_is_rejected_before_decoding(self):
+        original, corrupt = b"sourceA", b"sourceB"
+        expected = hashlib.sha256(original).hexdigest()
+        path = Mock()
+        path.stat.return_value.st_size = len(original)
+        path.open.return_value = io.BytesIO(corrupt)
+        with patch.object(self.check, "LEDGER", {"H1": ("H-H1", len(original), expected)}):
+            with self.assertRaisesRegex(ValueError, "source size or SHA-256 mismatch"):
+                self.check.verified_slice(path, "H1")
+        self.h5py.File.assert_not_called()
