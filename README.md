@@ -89,7 +89,7 @@ have produced a much more impressive and much wronger 29.3 ± 0.5.
 ## Running it
 
 ```bash
-python3 scripts/fetch_data.py          # already committed; re-downloads and checks the hashes
+python3 scripts/fetch_data.py          # optional; checks pinned source hashes before replacing either array
 python3 scripts/run_analysis.py        # about 210 s, writes results/results.json
 python3 scripts/build_docs.py          # regenerates docs/index.html from those results
 bash scripts/verify.sh                 # everything below
@@ -100,7 +100,7 @@ filter are all in `chirpfit/`, which is the point of the exercise.
 
 ## Verification
 
-**44** tests, including the analysis unit tests and reproduction-report guards, plus an independent re-derivation in
+**48** tests, including the analysis unit tests and reproduction-report guards, plus an independent re-derivation in
 `scripts/check_independent.py` that shares no code with `chirpfit/` and is checked for that by
 walking its import graph with `ast`.
 

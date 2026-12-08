@@ -16,10 +16,12 @@ script reads, so the analysis and the verification never need the network.
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import os
 import pathlib
 import sys
+import tempfile
 import urllib.request
 
 import numpy as np
@@ -31,6 +33,13 @@ BASE = "https://gwosc.org/s/events/GW150914"
 SOURCES = {
     "H1": "H-H1_LOSC_4_V2-1126259446-32.txt.gz",
     "L1": "L-L1_LOSC_4_V2-1126259446-32.txt.gz",
+}
+# Byte counts and SHA-256 digests from the committed V2 source records.
+# Keep these separate from the output manifest: regenerating it must not bless
+# a changed cache file (or a changed release at the same URL).
+SOURCE_PINS = {
+    "H1": (1285956, "f8357860261bb39859e8c92308e065ff984ccb23cc3a81f73e4b2671f1737df2"),
+    "L1": (1219487, "3da578c84a05393c2bd1d130c0e680b4c0f86dc9777588ac7c898ed317f8ec9b"),
 }
 GPS_START = 1126259446
 DURATION = 32
@@ -52,31 +61,56 @@ def sha256(path):
     return h.hexdigest()
 
 
-def download(name, cache):
+def verify_payload(payload, detector, source):
+    size, digest = SOURCE_PINS[detector]
+    if len(payload) != size or hashlib.sha256(payload).hexdigest() != digest:
+        raise ValueError(f"{detector} source size or SHA-256 mismatch: {source}")
+    return payload
+
+
+def cache_verified(dest, payload):
+    # Publish a complete verified file only, and never clobber an existing entry.
+    stream = tempfile.NamedTemporaryFile(dir=dest.parent, delete=False)
+    staged = pathlib.Path(stream.name)
+    try:
+        with stream:
+            stream.write(payload)
+        try:
+            os.link(staged, dest)
+        except FileExistsError:
+            pass  # Another process supplied the cache; consume our verified bytes.
+    finally:
+        staged.unlink()
+
+
+def source_payload(detector, name, cache):
     dest = cache / name
-    if dest.exists():
-        print(f"  cached  {name} ({dest.stat().st_size} bytes)")
-        return dest
+    size, _ = SOURCE_PINS[detector]
+    try:
+        with dest.open("rb") as stream:
+            payload = stream.read(size + 1)
+    except FileNotFoundError:
+        pass
+    else:
+        print(f"  cached  {name} ({len(payload)} bytes)")
+        try:
+            return verify_payload(payload, detector, dest)
+        except ValueError as error:
+            raise ValueError(f"{error}. Move the rejected cache file aside and retry.") from error
+
     url = f"{BASE}/{name}"
     print(f"  fetch   {url}")
-    try:
-        with urllib.request.urlopen(url, timeout=120) as r, open(dest, "wb") as out:
-            out.write(r.read())
-    except Exception as exc:
-        dest.unlink(missing_ok=True)
-        sys.exit(f"could not download {url}: {exc}\n"
-                 f"GWOSC was unreachable. This script is the only part of the project "
-                 f"that needs the network; the committed arrays under data/ are what the "
-                 f"analysis reads.")
-    print(f"  saved   {dest} ({dest.stat().st_size} bytes)")
-    return dest
+    with urllib.request.urlopen(url, timeout=120) as response:
+        payload = verify_payload(response.read(size + 1), detector, url)
+    cache_verified(dest, payload)
+    return payload
 
 
-def parse(path):
+def parse(payload):
     """One strain value per line, comment lines start with '#'."""
     header = []
     values = []
-    with gzip.open(path, "rt") as fh:
+    with gzip.open(io.BytesIO(payload), "rt") as fh:
         for line in fh:
             if line.startswith("#"):
                 header.append(line.strip().lstrip("# ").strip())
@@ -92,7 +126,6 @@ def main():
 
     cache = pathlib.Path(args.cache) if args.cache else cache_dir()
     cache.mkdir(parents=True, exist_ok=True)
-    DATA.mkdir(parents=True, exist_ok=True)
     print(f"cache: {cache}")
 
     prov = {
@@ -109,12 +142,22 @@ def main():
         "files": {},
     }
 
+    # Verify and parse both detectors before changing any published output.
+    verified = {}
     for det, name in SOURCES.items():
-        src = download(name, cache)
-        x, header = parse(src)
+        try:
+            payload = source_payload(det, name, cache)
+            x, header = parse(payload)
+        except (OSError, ValueError, EOFError) as error:
+            sys.exit(f"could not verify {det} source: {error}")
         expected = DURATION * SAMPLE_RATE
         if len(x) != expected:
             sys.exit(f"{det}: expected {expected} samples, parsed {len(x)}")
+        verified[det] = x, header
+
+    DATA.mkdir(parents=True, exist_ok=True)
+    for det, name in SOURCES.items():
+        x, header = verified[det]
         x32 = x.astype(np.float32)
         rel = np.max(np.abs(x32.astype(np.float64) - x)) / np.max(np.abs(x))
         npy = f"{det}_GW150914_32s_4096Hz.npy"
@@ -122,8 +165,8 @@ def main():
         prov["files"][det] = {
             "url": f"{BASE}/{name}",
             "source_filename": name,
-            "source_sha256": sha256(src),
-            "source_bytes": src.stat().st_size,
+            "source_sha256": SOURCE_PINS[det][1],
+            "source_bytes": SOURCE_PINS[det][0],
             "header": header,
             "npy": npy,
             "npy_sha256": sha256(DATA / npy),
