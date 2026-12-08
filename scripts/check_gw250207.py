@@ -6,6 +6,7 @@ This does not fetch data or write the legacy GW150914 output.
 """
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -36,11 +37,6 @@ HALF_WINDOW = 0.125
 CONTROL_CENTERS = tuple(np.arange(1.0, 4.51, 0.25)) + (6.5, 6.75, 7.0)
 
 
-def digest(path):
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
 def required_flag(f, keys, name, sec):
     names = [s.decode() for s in f[keys[0]][:]]
     mask = f[keys[1]]
@@ -52,10 +48,13 @@ def required_flag(f, keys, name, sec):
 
 def verified_slice(path, det):
     prefix, size, expected = LEDGER[det]
-    if path.stat().st_size != size or digest(path) != expected:
+    # Bound the read and decode only the immutable bytes used for SHA-256.
+    with path.open("rb") as source:
+        payload = source.read(size + 1)
+    if len(payload) != size or hashlib.sha256(payload).hexdigest() != expected:
         raise ValueError(f"{det} source size or SHA-256 mismatch")
     sec = START - FILE_START
-    with h5py.File(path, "r") as f:
+    with h5py.File(io.BytesIO(payload), "r") as f:
         strain = f["strain/Strain"]
         if (f["meta/Detector"][()].decode() != det
                 or f["meta/GPSstart"][()] != FILE_START

@@ -16,7 +16,8 @@ Use Python 3.11 or newer with NumPy and h5py. Download only the H1 and L1
 4096-second **4 kHz HDF** links on the event page (47,489,228 and
 128,683,834 bytes respectively). The script checks their sizes and pinned
 SHA-256 hashes, HDF5 timing and detector metadata, and the flags for each
-selected second. It reads an 8-second common interval, GPS
+selected second. The decoder reads the exact verified bytes, one input file
+at a time (up to about 123 MiB of input held in memory). It reads an 8-second common interval, GPS
 [1422964618, 1422964626), at 4096 Hz with DATA, CBC_CAT1 and NO_CBC_HW_INJ
 all set in both detectors. A 32-second window centred on the catalog time
 would include invalid H1 samples. No padding, interpolation over gaps,
