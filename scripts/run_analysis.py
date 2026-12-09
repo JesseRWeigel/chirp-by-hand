@@ -19,8 +19,11 @@ Sections it produces, in the order they are computed:
 
 import json
 import math
+import os
 import pathlib
+import stat
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -77,6 +80,34 @@ def finite_only(x):
     if isinstance(x, float) and not math.isfinite(x):
         return None
     return x
+
+
+def write_results(path, results):
+    """Replace the report only after its complete strict JSON has been written."""
+    payload = json.dumps(finite_only(results), indent=1, default=jsonable,
+                         allow_nan=False) + "\n"
+    path.parent.mkdir(exist_ok=True)
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        mode = None
+
+    staged = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent,
+            prefix=f".{path.name}.", suffix=".tmp", delete=False,
+        ) as stream:
+            staged = pathlib.Path(stream.name)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if mode is not None:
+            staged.chmod(mode)
+        os.replace(staged, path)
+    finally:
+        if staged is not None:
+            staged.unlink(missing_ok=True)
 
 
 def b64f32(a):
@@ -454,7 +485,6 @@ def main():
     # `scripts/verify.sh` had a special case to skip it, which is the shape of a problem being
     # worked around rather than fixed.
     runtime_s = round(time.time() - t0, 1)
-    OUT.parent.mkdir(exist_ok=True)
     # allow_nan=False, and finite-ise first.
     #
     # Python's json emits a bare `NaN` token by default, which is NOT valid JSON. Every standard
@@ -464,8 +494,7 @@ def main():
     #
     # `null` is the honest representation of "there is no number here". allow_nan=False then makes
     # it impossible for another one to slip in silently: serialisation raises instead.
-    OUT.write_text(json.dumps(finite_only(results), indent=1, default=jsonable,
-                              allow_nan=False) + "\n")
+    write_results(OUT, results)
     print(f"wrote {OUT.relative_to(ROOT)}  ({OUT.stat().st_size} bytes, {runtime_s} s)")
     m = results["measurement"]
     print(f"  chirp mass (detector frame) = {m['mc_detector_msun']:.2f} "
