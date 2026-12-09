@@ -100,7 +100,7 @@ filter are all in `chirpfit/`, which is the point of the exercise.
 
 ## Verification
 
-**50** tests, including the analysis unit tests and reproduction-report guards, plus an independent re-derivation in
+**52** tests, including the analysis unit tests and reproduction-report guards, plus an independent re-derivation in
 `scripts/check_independent.py` that shares no code with `chirpfit/` and is checked for that by
 walking its import graph with `ast`.
 
