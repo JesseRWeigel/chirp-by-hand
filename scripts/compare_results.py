@@ -55,7 +55,11 @@ def differences(old, new, path="$"):
             return
         if isinstance(old, float) or isinstance(new, float):
             try:
-                if abs(old - new) <= 1e-9 * max(1.0, abs(old)):
+                # Spectral values in the report are as small as 1e-47.
+                # A unit-scale absolute floor would accept even zero or a
+                # sign change for those values. Scale to the expected value;
+                # an expected zero has to reproduce as zero.
+                if abs(old - new) <= 1e-9 * abs(old):
                     return
             except OverflowError:
                 pass
