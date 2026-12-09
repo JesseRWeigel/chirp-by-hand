@@ -55,3 +55,23 @@ class TestCompareResults(unittest.TestCase):
         run = self.compare('{"snr":20.0}', '{"snr":99.0,"snr":20.0}')
         self.assertEqual(run.returncode, 2)
         self.assertIn("duplicate", run.stderr)
+
+    def test_small_scientific_values_are_compared_at_their_own_scale(self):
+        expected = '{"page":{"asd_before":[2e-22],"live":{"psd_normalised_by":9e-47}}}'
+        for actual, field in [
+            (expected.replace("2e-22", "0"), "$.page.asd_before[0]"),
+            (expected.replace("9e-47", "9e-46"), "$.page.live.psd_normalised_by"),
+            (expected.replace("9e-47", "-9e-47"), "$.page.live.psd_normalised_by"),
+        ]:
+            with self.subTest(actual=actual):
+                run = self.compare(expected, actual)
+                self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                self.assertIn(field, run.stdout)
+
+        run = self.compare(expected, expected.replace("9e-47", "9.000000001e-47"))
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_expected_zero_is_not_interchangeable_with_nonzero(self):
+        run = self.compare('{"relative_error":0.0}', '{"relative_error":1e-12}')
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("$.relative_error", run.stdout)
