@@ -145,11 +145,11 @@ stationary-phase inspiral waveform, the same family the fit above uses.</p>
 <div class="card">
   <div class="controls">
     <div>
-      <label for="m1">Heavier mass m<sub>1</sub>: <span class="num" id="m1v"></span> M<sub>&#9737;</sub></label>
+      <label for="m1">Component A: <span class="num" id="m1v"></span> M<sub>&#9737;</sub></label>
       <input type="range" id="m1" min="5" max="80" step="0.5" value="36">
     </div>
     <div>
-      <label for="m2">Lighter mass m<sub>2</sub>: <span class="num" id="m2v"></span> M<sub>&#9737;</sub></label>
+      <label for="m2">Component B: <span class="num" id="m2v"></span> M<sub>&#9737;</sub></label>
       <input type="range" id="m2" min="5" max="80" step="0.5" value="29">
     </div>
   </div>
@@ -697,8 +697,8 @@ function update(){
   var m1 = +m1El.value, m2 = +m2El.value;
   if (m2 > m1){ var tmp = m1; m1 = m2; m2 = tmp; }
   var me = mcEtaFromMasses(m1, m2);
-  document.getElementById("m1v").textContent = fmt(Math.max(+m1El.value,+m2El.value),1);
-  document.getElementById("m2v").textContent = fmt(Math.min(+m1El.value,+m2El.value),1);
+  document.getElementById("m1v").textContent = fmt(+m1El.value,1);
+  document.getElementById("m2v").textContent = fmt(+m2El.value,1);
   document.getElementById("mcv").textContent = fmt(me[0],2);
   document.getElementById("etav").textContent = fmt(me[1],3);
   drawLive(me[0], Math.min(me[1], 0.25));
