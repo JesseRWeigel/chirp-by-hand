@@ -178,7 +178,12 @@ try {
     const near = document.getElementById('snrv').textContent;
     set('m1', 12); set('m2', 10);
     const far = document.getElementById('snrv').textContent;
-    return { near: parseFloat(near), far: parseFloat(far) };
+    set('m1', 12); set('m2', 38);
+    const crossed = ['m1v', 'm2v'].map((id) => document.getElementById(id).textContent);
+    const crossedFit = ['mcv', 'etav', 'snrv'].map((id) => document.getElementById(id).textContent);
+    set('m1', 38); set('m2', 12);
+    const reversedFit = ['mcv', 'etav', 'snrv'].map((id) => document.getElementById(id).textContent);
+    return { near: parseFloat(near), far: parseFloat(far), crossed, crossedFit, reversedFit };
   });
   if (!drag) { bad('page identity changed mid-check'); throw new Error('navigated away'); }
   if (drag.near > drag.far + 2)
@@ -186,6 +191,15 @@ try {
        `published masses, ${drag.far.toFixed(2)} at 12 + 10 solar masses`);
   else
     bad(`dragging did not change the SNR meaningfully (${drag.near} vs ${drag.far})`);
+
+  if (drag.crossed.join(',') === '12.0,38.0')
+    ok('crossing the sliders keeps each displayed value with its own control');
+  else
+    bad(`crossed sliders displayed ${drag.crossed.join(', ')} rather than 12.0, 38.0`);
+  if (drag.crossedFit.every((value, i) => value === drag.reversedFit[i]))
+    ok('reversing the two input masses leaves the physical fit unchanged');
+  else
+    bad('reversing the two input masses changed the physical fit');
 
   // ---- no horizontal overflow at 390px ----
   const overflow = await page.evaluate(() => {
