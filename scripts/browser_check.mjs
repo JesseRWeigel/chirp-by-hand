@@ -14,6 +14,7 @@
 //    elements and compares rects, ignoring anything inside an overflow-x:auto ancestor
 
 import { createServer } from 'node:http';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -24,6 +25,32 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const pageFile = join(root, 'docs', 'index.html');
 const TITLE = 'Fit a gravitational-wave chirp by hand';
+
+const results = JSON.parse(readFileSync(join(root, 'results', 'results.json'), 'utf8'));
+const html = readFileSync(pageFile, 'utf8');
+
+// These fields happen to carry the same SNR in the committed report. Render a
+// temporary copy with different values so wiring either display to the wrong
+// field fails the browser check without changing any published science data.
+const offSourceSNR = 3.25;
+const controlSNR = 8.75;
+const distinctSNRHtml = execFileSync('python3', ['-c', `
+import contextlib, io, json, pathlib, runpy, sys, tempfile
+
+builder = runpy.run_path("scripts/build_docs.py")["build"]
+report = json.loads(pathlib.Path("results/results.json").read_text())
+report["detectors"]["H1"]["background"]["whole_bank_max"] = float(sys.argv[1])
+report["negative_control"]["matched_filter"]["best"]["snr"] = float(sys.argv[2])
+with tempfile.TemporaryDirectory() as tmp:
+    root = pathlib.Path(tmp)
+    results = root / "results.json"
+    html = root / "index.html"
+    results.write_text(json.dumps(report))
+    builder.__globals__.update(ROOT=root, RESULTS=results, OUT=html)
+    with contextlib.redirect_stdout(io.StringIO()):
+        builder()
+    sys.stdout.buffer.write(html.read_bytes())
+`, String(offSourceSNR), String(controlSNR)], { cwd: root });
 
 const require = createRequire(join(root, 'package.json'));
 const candidates = [
@@ -79,16 +106,13 @@ if (!browser) {
   process.exit(2);
 }
 
-const results = JSON.parse(readFileSync(join(root, 'results', 'results.json'), 'utf8'));
-const html = readFileSync(pageFile, 'utf8');
-
 let pass = 0, fail = 0;
 const ok = (m) => { console.log(`  ok    ${m}`); pass++; };
 const bad = (m) => { console.log(`  FAIL  ${m}`); fail++; };
 
 const server = createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(html);
+  res.end(req.url === '/distinct-snr' ? distinctSNRHtml : html);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
@@ -264,6 +288,29 @@ try {
   else if (osDark.surface === themes.dark)
     ok(`prefers-color-scheme: dark gives the same dark surface (${osDark.surface})`);
   else bad(`prefers-color-scheme: dark gave ${osDark.surface}, expected ${themes.dark}`);
+
+  // ---- distinct sources must remain distinct all the way to the DOM ----
+  const evidencePage = await browser.newPage();
+  await evidencePage.goto(new URL('distinct-snr', url).href, { waitUntil: 'load' });
+  const evidence = await evidencePage.evaluate(() => {
+    if (document.title !== 'Fit a gravitational-wave chirp by hand') return null;
+    const tile = (name) => [...document.querySelectorAll('#control-tiles .tile')]
+      .find((node) => node.querySelector('.k')?.textContent === name)
+      ?.querySelector('.v')?.textContent;
+    return {
+      offSource: tile('loudest off-source SNR'),
+      ratio: tile('ratio'),
+      control: document.querySelector('#control-text')?.textContent.match(/is SNR (\d+\.\d+) at a chirp mass/)?.[1],
+    };
+  });
+  await evidencePage.close();
+  const expectedRatio = (results.detectors.H1.matched_filter.snr_hat / offSourceSNR).toFixed(2) + '×';
+  for (const [key, expected] of [
+    ['offSource', offSourceSNR.toFixed(2)], ['ratio', expectedRatio], ['control', controlSNR.toFixed(2)],
+  ]) {
+    if (evidence?.[key] === expected) ok(`distinct-SNR fixture: ${key} renders ${expected}`);
+    else bad(`distinct-SNR fixture: ${key} renders ${evidence?.[key]}, expected ${expected}`);
+  }
 
   // ---- self contained: no request left the page ----
   const external = [];
